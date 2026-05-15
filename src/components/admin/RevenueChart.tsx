@@ -132,7 +132,7 @@ function MiniBarChart({
 
 export function RepBarChart({ frontsellerStats, upsellStats }: { frontsellerStats: RepStat[]; upsellStats: RepStat[] }) {
   return (
-    <div className="bg-white rounded-xl border border-slate-100 p-4 shadow-sm h-full">
+    <div className="glass rounded-xl p-4 h-full">
       <p className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-4">Revenue by Rep</p>
 
       <div className="grid grid-cols-2 gap-4">
@@ -179,7 +179,7 @@ export function PipelineDonut({ stageBreakdown }: { stageBreakdown: StageBreakdo
   const empty   = [{ stage: 'Empty', value: '_empty', count: 1 }]
 
   return (
-    <div className="bg-white rounded-xl border border-blue-100 p-4 shadow-sm h-full">
+    <div className="glass rounded-xl p-4 h-full">
       <div className="mb-3">
         <p className="text-xs font-bold text-blue-900 uppercase tracking-wider">Pipeline Distribution</p>
         <p className="text-xs text-slate-400 mt-0.5">Leads by current stage</p>

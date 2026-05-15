@@ -37,18 +37,18 @@ export default async function AdminUsersPage() {
         <p className="text-sm text-slate-500 mt-1">View all users and change their roles.</p>
       </div>
 
-      <div className="bg-white rounded-xl border border-blue-100 shadow-sm overflow-hidden">
+      <div className="glass rounded-xl overflow-hidden">
         <table className="w-full text-sm">
           <thead>
-            <tr className="bg-blue-50 border-b border-blue-100">
+            <tr className="bg-white/30 border-b border-white/40">
               <th className="text-left px-5 py-3 font-semibold text-blue-900">User</th>
               <th className="text-left px-5 py-3 font-semibold text-blue-900 hidden sm:table-cell">Joined</th>
               <th className="text-left px-5 py-3 font-semibold text-blue-900">Role</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-blue-50">
+          <tbody className="divide-y divide-white/30">
             {allUsers.map((u) => (
-              <tr key={u.id} className="hover:bg-slate-50 transition-colors">
+              <tr key={u.id} className="hover:bg-white/40 transition-colors">
                 <td className="px-5 py-3">
                   <p className="font-medium text-slate-900">{u.full_name || '—'}</p>
                   <p className="text-xs text-slate-400">{u.email}</p>

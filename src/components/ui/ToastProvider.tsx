@@ -29,7 +29,7 @@ function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss: () => void }
 
   return (
     <div
-      className={`flex items-center gap-3 bg-white border border-slate-100 rounded-2xl shadow-lg shadow-slate-200/60 px-4 py-3 min-w-[260px] max-w-sm transition-all duration-400 ease-out ${
+      className={`flex items-center gap-3 glass rounded-2xl px-4 py-3 min-w-[260px] max-w-sm transition-all duration-400 ease-out ${
         visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-3'
       }`}
     >

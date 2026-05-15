@@ -2,7 +2,7 @@ import { notFound, redirect } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
 import { StageBadge } from '@/components/clients/StageBadge'
-import { ArrowLeft, Pencil, Phone, Mail, DollarSign, CheckCircle, CreditCard, AlertCircle, ThumbsUp, Minus, ThumbsDown, FileText, Clock } from 'lucide-react'
+import { ArrowLeft, Pencil, Phone, Mail, DollarSign, CheckCircle, CreditCard, AlertCircle, ThumbsUp, Minus, ThumbsDown, FileText, Clock, RotateCcw, ShieldAlert, ArrowUpCircle, UserCheck, User } from 'lucide-react'
 import { FRONTSELLER_STAGES, ALL_STAGES } from '@/lib/types'
 
 export default async function ClientDetailPage({ params }: PageProps<'/clients/[id]'>) {
@@ -14,7 +14,7 @@ export default async function ClientDetailPage({ params }: PageProps<'/clients/[
 
   const { data: client } = await supabase
     .from('clients')
-    .select('*, rep:profiles!rep_id(full_name, email, role)')
+    .select('*, rep:profiles!rep_id(full_name, email), upseller:profiles!upseller_id(full_name, email)')
     .eq('id', id)
     .single()
 
@@ -38,6 +38,23 @@ export default async function ClientDetailPage({ params }: PageProps<'/clients/[
   const remaining = total != null && paid != null ? total - paid : null
   const isPartial = client.payment_status === 'partial'
   const isFull = client.payment_status === 'full'
+
+  const refunded      = client.refund_amount   != null ? Math.round(Number(client.refund_amount))   : 0
+  const chargebacked  = client.chargeback_amount != null ? Math.round(Number(client.chargeback_amount)) : 0
+  const hasDeductions = refunded > 0 || chargebacked > 0
+  const grossReceived = isFull
+    ? (total ?? 0)
+    : isPartial
+      ? (paid ?? 0)
+      : 0
+  const netReceived = Math.max(0, grossReceived - refunded - chargebacked)
+
+  const upsellItems = Array.isArray(client.upsell_service_items)
+    ? (client.upsell_service_items as { service: string; amount: number }[])
+    : []
+  const upsellAmount   = Math.round(upsellItems.reduce((s, i) => s + (Number(i.amount) || 0), 0))
+  const isUpsellDone   = client.stage === 'upsell_won'
+  const combinedTotal  = (total ?? 0) + upsellAmount
 
   const QUALITY_ICON = {
     good:    { Icon: ThumbsUp,   color: 'text-emerald-500', bg: 'bg-emerald-50', label: 'Good' },
@@ -89,7 +106,7 @@ export default async function ClientDetailPage({ params }: PageProps<'/clients/[
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
 
         {/* Email */}
-        <div className="bg-white rounded-xl border border-blue-100 p-4 shadow-sm">
+        <div className="glass rounded-xl p-4">
           <div className="flex items-center gap-1.5 mb-1.5">
             <Mail className="w-3.5 h-3.5 text-blue-400" />
             <span className="text-xs font-semibold text-blue-400 uppercase tracking-wide">Email</span>
@@ -98,13 +115,37 @@ export default async function ClientDetailPage({ params }: PageProps<'/clients/[
         </div>
 
         {/* Phone */}
-        <div className="bg-white rounded-xl border border-blue-100 p-4 shadow-sm">
+        <div className="glass rounded-xl p-4">
           <div className="flex items-center gap-1.5 mb-1.5">
             <Phone className="w-3.5 h-3.5 text-blue-400" />
             <span className="text-xs font-semibold text-blue-400 uppercase tracking-wide">Phone</span>
           </div>
           <p className="text-sm font-semibold text-slate-800 truncate">{client.phone}</p>
         </div>
+
+        {/* Front Seller */}
+        <div className="glass rounded-xl p-4">
+          <div className="flex items-center gap-1.5 mb-1.5">
+            <UserCheck className="w-3.5 h-3.5 text-blue-400" />
+            <span className="text-xs font-semibold text-blue-400 uppercase tracking-wide">Front Seller</span>
+          </div>
+          <p className="text-sm font-semibold text-slate-800 truncate">
+            {(client.rep as { full_name?: string } | null)?.full_name || '—'}
+          </p>
+        </div>
+
+        {/* Upseller */}
+        {client.upseller_id && (
+          <div className="glass rounded-xl p-4">
+            <div className="flex items-center gap-1.5 mb-1.5">
+              <User className="w-3.5 h-3.5 text-emerald-500" />
+              <span className="text-xs font-semibold text-emerald-500 uppercase tracking-wide">Up Seller</span>
+            </div>
+            <p className="text-sm font-semibold text-slate-800 truncate">
+              {(client.upseller as { full_name?: string } | null)?.full_name || '—'}
+            </p>
+          </div>
+        )}
 
         {/* Budget / payment cards */}
         {isFull && total != null && (
@@ -118,7 +159,7 @@ export default async function ClientDetailPage({ params }: PageProps<'/clients/[
         )}
 
         {isPartial && total != null && (
-          <div className="bg-white rounded-xl border border-blue-100 p-4 shadow-sm">
+          <div className="glass rounded-xl p-4">
             <div className="flex items-center gap-1.5 mb-1.5">
               <DollarSign className="w-3.5 h-3.5 text-blue-400" />
               <span className="text-xs font-semibold text-blue-400 uppercase tracking-wide">Total</span>
@@ -153,7 +194,7 @@ export default async function ClientDetailPage({ params }: PageProps<'/clients/[
 
         {/* Fallback budget card when no payment status set */}
         {!isFull && !isPartial && total != null && (
-          <div className="bg-white rounded-xl border border-blue-100 p-4 shadow-sm">
+          <div className="glass rounded-xl p-4">
             <div className="flex items-center gap-1.5 mb-1.5">
               <DollarSign className="w-3.5 h-3.5 text-blue-400" />
               <span className="text-xs font-semibold text-blue-400 uppercase tracking-wide">Budget</span>
@@ -173,11 +214,111 @@ export default async function ClientDetailPage({ params }: PageProps<'/clients/[
             <p className="text-xs text-amber-400 mt-0.5">Not confirmed yet</p>
           </div>
         )}
+
+        {/* Upsell amount */}
+        {upsellAmount > 0 && (
+          <div className="bg-emerald-50 rounded-xl border border-emerald-200 p-4 shadow-sm">
+            <div className="flex items-center gap-1.5 mb-1.5">
+              <ArrowUpCircle className="w-3.5 h-3.5 text-emerald-500" />
+              <span className="text-xs font-semibold text-emerald-600 uppercase tracking-wide">Upsell</span>
+            </div>
+            <p className="text-sm font-semibold text-emerald-800">${upsellAmount.toLocaleString('en-US')}</p>
+          </div>
+        )}
+
+        {/* Combined total whenever upsell services exist */}
+        {upsellAmount > 0 && combinedTotal > 0 && (
+          <div className="bg-blue-600 rounded-xl p-4 shadow-sm col-span-2 sm:col-span-1">
+            <div className="flex items-center gap-1.5 mb-1.5">
+              <DollarSign className="w-3.5 h-3.5 text-blue-200" />
+              <span className="text-xs font-semibold text-blue-200 uppercase tracking-wide">Total</span>
+            </div>
+            <p className="text-sm font-bold text-white">${combinedTotal.toLocaleString('en-US')}</p>
+            <p className="text-xs text-blue-300 mt-0.5">Deal + Upsell</p>
+          </div>
+        )}
       </div>
+
+      {/* Refund / Chargeback deductions */}
+      {hasDeductions && (
+        <div className="glass rounded-xl p-4 mb-4 border border-red-100/60">
+          <p className="text-xs font-bold text-red-500 uppercase tracking-widest mb-3">Deductions</p>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            {refunded > 0 && (
+              <div className="bg-red-50 rounded-xl border border-red-200 p-4">
+                <div className="flex items-center gap-1.5 mb-1.5">
+                  <RotateCcw className="w-3.5 h-3.5 text-red-500" />
+                  <span className="text-xs font-semibold text-red-600 uppercase tracking-wide">Refunded</span>
+                </div>
+                <p className="text-sm font-bold text-red-800">-${refunded.toLocaleString('en-US')}</p>
+              </div>
+            )}
+            {chargebacked > 0 && (
+              <div className="bg-orange-50 rounded-xl border border-orange-200 p-4">
+                <div className="flex items-center gap-1.5 mb-1.5">
+                  <ShieldAlert className="w-3.5 h-3.5 text-orange-500" />
+                  <span className="text-xs font-semibold text-orange-600 uppercase tracking-wide">Chargeback</span>
+                </div>
+                <p className="text-sm font-bold text-orange-800">-${chargebacked.toLocaleString('en-US')}</p>
+              </div>
+            )}
+            <div className="bg-slate-50 rounded-xl border border-slate-200 p-4">
+              <div className="flex items-center gap-1.5 mb-1.5">
+                <DollarSign className="w-3.5 h-3.5 text-slate-400" />
+                <span className="text-xs font-semibold text-slate-500 uppercase tracking-wide">Net Received</span>
+              </div>
+              <p className="text-sm font-bold text-slate-800">${netReceived.toLocaleString('en-US')}</p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Upsell services breakdown */}
+      {upsellItems.length > 0 && (
+        <div className="glass rounded-xl p-4 mb-4">
+          <div className="flex items-center justify-between mb-3">
+            <div className="flex items-center gap-1.5">
+              <ArrowUpCircle className="w-3.5 h-3.5 text-emerald-500" />
+              <p className="text-xs font-semibold text-emerald-600 uppercase tracking-wide">Upsell Services</p>
+            </div>
+            {client.upsell_payment_status === 'paid' && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700 border border-emerald-200">
+                <CheckCircle className="w-3 h-3" />
+                Paid
+              </span>
+            )}
+            {client.upsell_payment_status === 'pending' && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-700 border border-amber-200">
+                <Clock className="w-3 h-3" />
+                Pending Payment
+              </span>
+            )}
+            {!client.upsell_payment_status && (
+              <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-500">
+                No payment status
+              </span>
+            )}
+          </div>
+          <div className="space-y-0 divide-y divide-white/40">
+            {upsellItems.map((item, i) => (
+              <div key={i} className="flex items-start justify-between gap-4 py-2.5">
+                <p className="text-sm text-slate-700 flex-1">{item.service}</p>
+                <p className="text-sm font-semibold text-emerald-700 tabular-nums shrink-0">
+                  ${Math.round(Number(item.amount)).toLocaleString('en-US')}
+                </p>
+              </div>
+            ))}
+          </div>
+          <div className="flex items-center justify-between pt-2.5 border-t border-emerald-100 mt-1">
+            <span className="text-xs font-bold text-emerald-700 uppercase tracking-wide">Total</span>
+            <span className="text-sm font-bold text-emerald-800 tabular-nums">${upsellAmount.toLocaleString('en-US')}</span>
+          </div>
+        </div>
+      )}
 
       {/* Service notes */}
       {client.service_notes && (
-        <div className="bg-white border border-blue-100 rounded-xl p-4 mb-4 shadow-sm">
+        <div className="glass rounded-xl p-4 mb-4">
           <div className="flex items-center gap-1.5 mb-2">
             <FileText className="w-3.5 h-3.5 text-blue-400" />
             <p className="text-xs font-semibold text-blue-600 uppercase tracking-wide">Services</p>
@@ -188,7 +329,7 @@ export default async function ClientDetailPage({ params }: PageProps<'/clients/[
 
       {/* Notes */}
       {client.notes && (
-        <div className="bg-blue-50 border border-blue-200 rounded-xl p-4">
+        <div className="glass rounded-xl p-4">
           <p className="text-xs font-semibold text-blue-600 uppercase tracking-wide mb-1">Notes</p>
           <p className="text-sm text-slate-700 whitespace-pre-line">{client.notes}</p>
         </div>

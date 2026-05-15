@@ -33,7 +33,7 @@ export default async function EditClientPage({ params }: PageProps<'/clients/[id
         <h1 className="text-xl font-extrabold text-blue-900 tracking-tight">Edit Client</h1>
       </div>
 
-      <div className="bg-white rounded-xl border border-blue-100 p-6 shadow-sm">
+      <div className="glass rounded-xl p-6">
         <ClientForm repId={user.id} userRole={userRole} initial={client} mode="edit" />
       </div>
     </div>

@@ -4,7 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 import { StageBadge } from '@/components/clients/StageBadge'
 import { MonthlyChart } from '@/components/clients/MonthlyChart'
 import type { MonthData } from '@/components/clients/MonthlyChart'
-import { Plus, Search, Users, TrendingUp, CheckCircle, CreditCard, ChevronLeft, ChevronRight, Eye, BarChart2 } from 'lucide-react'
+import { Plus, Search, Users, TrendingUp, CheckCircle, CreditCard, ChevronLeft, ChevronRight, Eye, BarChart2, Pencil } from 'lucide-react'
 import type { Client } from '@/lib/types'
 import { FRONTSELLER_STAGES, ALL_STAGES, LEAD_SOURCES } from '@/lib/types'
 
@@ -136,7 +136,7 @@ export default async function AllClientsPage({
       {/* Stats bar */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         {stats.map(({ label, value, icon: Icon, iconColor, bg }) => (
-          <div key={label} className="bg-white rounded-2xl border border-blue-100 px-5 py-4 shadow-sm flex items-center gap-4">
+          <div key={label} className="glass rounded-2xl px-5 py-4 flex items-center gap-4">
             <div className={`w-10 h-10 rounded-xl ${bg} flex items-center justify-center shrink-0`}>
               <Icon className={`w-5 h-5 ${iconColor}`} />
             </div>
@@ -149,8 +149,8 @@ export default async function AllClientsPage({
       </div>
 
       {/* 6-month trend chart */}
-      <div className="bg-white rounded-2xl border border-blue-100 shadow-sm mb-6 overflow-hidden">
-        <div className="flex items-center gap-2.5 px-5 py-4 border-b border-slate-100">
+      <div className="glass rounded-2xl mb-6 overflow-hidden">
+        <div className="flex items-center gap-2.5 px-5 py-4 border-b border-white/40">
           <div className="w-8 h-8 rounded-lg bg-blue-50 flex items-center justify-center shrink-0">
             <BarChart2 className="w-4 h-4 text-blue-600" />
           </div>
@@ -172,7 +172,7 @@ export default async function AllClientsPage({
             name="q"
             defaultValue={q}
             placeholder="Search by name or email…"
-            className="w-full pl-9 pr-3 py-2 border border-blue-100 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 placeholder:text-slate-400"
+            className="w-full pl-9 pr-3 py-2 glass-input rounded-lg text-sm focus:outline-none placeholder:text-slate-400"
           />
           {stage && <input type="hidden" name="stage" value={stage} />}
         </form>
@@ -180,7 +180,7 @@ export default async function AllClientsPage({
           {q && <input type="hidden" name="q" value={q} />}
           <button name="stage" value=""
             className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-              !stage ? 'bg-blue-600 text-white' : 'bg-white border border-blue-100 text-slate-600 hover:border-blue-400 hover:text-blue-600'
+              !stage ? 'bg-blue-600 text-white' : 'glass border-white/40 text-slate-600 hover:border-blue-400 hover:text-blue-600'
             }`}>
             All
           </button>
@@ -189,7 +189,7 @@ export default async function AllClientsPage({
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
                 stage === s.value
                   ? 'bg-blue-600 text-white'
-                  : 'bg-white border border-blue-100 text-slate-600 hover:border-blue-400 hover:text-blue-600'
+                  : 'glass border-white/40 text-slate-600 hover:border-blue-400 hover:text-blue-600'
               }`}>
               {s.label}
             </button>
@@ -198,11 +198,12 @@ export default async function AllClientsPage({
       </div>
 
       {/* Table */}
-      <div className="bg-white rounded-2xl border border-blue-100 overflow-hidden shadow-sm">
+      <div className="glass rounded-2xl overflow-hidden">
         {filtered.length > 0 ? (
           <>
-            <table className="w-full text-sm">
-              <thead className="bg-gradient-to-r from-blue-50 to-slate-50 border-b border-blue-100">
+            <div className="overflow-x-auto">
+            <table className="w-full text-sm min-w-[700px]">
+              <thead className="bg-white/30 border-b border-white/40">
                 <tr>
                   <th className="text-left px-5 py-3.5 font-semibold text-blue-900 text-xs uppercase tracking-wide hidden md:table-cell w-16">Date</th>
                   <th className="text-left px-5 py-3.5 font-semibold text-blue-900 text-xs uppercase tracking-wide">Name</th>
@@ -217,14 +218,14 @@ export default async function AllClientsPage({
                   <th className="px-5 py-3.5" />
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-50">
+              <tbody className="divide-y divide-white/30">
                 {clients.map(client => {
                   const budget    = client.budget != null ? Number(client.budget) : null
                   const paid      = client.paid_amount != null ? Number(client.paid_amount) : null
                   const remaining = budget != null && paid != null ? budget - paid : null
 
                   return (
-                    <tr key={client.id} className="hover:bg-blue-50/40 transition-colors group">
+                    <tr key={client.id} className="hover:bg-white/40 transition-colors group">
                       <td className="px-5 py-4 text-xs font-bold text-slate-400 hidden md:table-cell w-16 tabular-nums">
                         {new Date(client.created_at).toLocaleDateString('en-US', { month: '2-digit', day: '2-digit' })}
                       </td>
@@ -278,23 +279,33 @@ export default async function AllClientsPage({
                         </td>
                       )}
                       <td className="px-5 py-4 text-right">
-                        <Link
-                          href={`/clients/${client.id}`}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-blue-600 border border-blue-100 hover:bg-blue-600 hover:text-white hover:border-blue-600 transition-all group-hover:border-blue-200"
-                        >
-                          <Eye className="w-3.5 h-3.5" />
-                          View
-                        </Link>
+                        <div className="flex items-center justify-end gap-1.5">
+                          <Link
+                            href={`/clients/${client.id}`}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-blue-600 border border-blue-100 hover:bg-blue-50 transition-all"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                            View
+                          </Link>
+                          <Link
+                            href={`/clients/${client.id}/edit`}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 transition-all"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                            Edit
+                          </Link>
+                        </div>
                       </td>
                     </tr>
                   )
                 })}
               </tbody>
             </table>
+            </div>
 
             {/* Pagination */}
             {totalPages > 1 && (
-              <div className="flex items-center justify-between px-5 py-3.5 border-t border-slate-100 bg-slate-50/50">
+              <div className="flex items-center justify-between px-5 py-3.5 border-t border-white/30 bg-white/10">
                 <p className="text-xs text-slate-400 font-medium">
                   Showing <span className="text-slate-600 font-semibold">{(safePage - 1) * PAGE_SIZE + 1}–{Math.min(safePage * PAGE_SIZE, filtered.length)}</span> of <span className="text-slate-600 font-semibold">{filtered.length}</span>
                 </p>
@@ -313,7 +324,7 @@ export default async function AllClientsPage({
                       Prev
                     </span>
                   )}
-                  <span className="px-3 py-1.5 text-xs font-bold text-blue-900 bg-blue-50 rounded-lg border border-blue-100">
+                  <span className="px-3 py-1.5 text-xs font-bold text-blue-900 bg-white/30 rounded-lg border border-white/40">
                     {safePage} / {totalPages}
                   </span>
                   {safePage < totalPages ? (

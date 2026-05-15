@@ -9,6 +9,13 @@ export type PipelineStage =
 export type QuoteStatus = 'draft' | 'sent' | 'accepted' | 'rejected'
 
 export type PaymentStatus = 'full' | 'partial'
+export type DeductionAgent = 'frontseller' | 'upseller'
+export type UpsellPaymentStatus = 'pending' | 'paid'
+
+export interface UpsellServiceItem {
+  service: string
+  amount: number
+}
 export type LeadQuality = 'good' | 'average' | 'bad'
 export type LeadSource = 'smm' | 'ppc' | 'cold' | 'other'
 
@@ -34,10 +41,14 @@ export interface Client {
   service_notes: string | null
   services: string[] | null
   upsell_services: string[] | null
+  upsell_service_items: UpsellServiceItem[] | null
   payment_status: PaymentStatus | null
   paid_amount: number | null
   refund_amount: number | null
   chargeback_amount: number | null
+  refund_agent: DeductionAgent | null
+  chargeback_agent: DeductionAgent | null
+  upsell_payment_status: UpsellPaymentStatus | null
   lead_quality: LeadQuality | null
   lead_source: LeadSource | null
   created_at: string

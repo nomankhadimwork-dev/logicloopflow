@@ -30,7 +30,9 @@ export default async function DashboardLayout({ children }: { children: React.Re
     <ToastProvider>
       <div className="flex h-full">
         <Sidebar profile={profile as Profile} />
-        <main className="flex-1 overflow-auto bg-slate-50">{children}</main>
+        <main className="flex-1 overflow-auto">
+          {children}
+        </main>
       </div>
     </ToastProvider>
   )

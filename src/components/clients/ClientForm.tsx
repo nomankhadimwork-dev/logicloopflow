@@ -3,10 +3,9 @@
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
-import { stagesForRole, LEAD_SOURCES, type Client, type LeadQuality, type LeadSource, type PaymentStatus, type PipelineStage, type UserRole } from '@/lib/types'
-import ServiceSelector from './ServiceSelector'
+import { stagesForRole, LEAD_SOURCES, type Client, type DeductionAgent, type LeadQuality, type LeadSource, type PaymentStatus, type PipelineStage, type UpsellPaymentStatus, type UserRole } from '@/lib/types'
 import { useToast } from '@/components/ui/ToastProvider'
-import { ThumbsUp, Minus, ThumbsDown, CheckCircle, CreditCard, AlertCircle, DollarSign, Loader2, UserPlus } from 'lucide-react'
+import { ThumbsUp, Minus, ThumbsDown, CheckCircle, CreditCard, AlertCircle, DollarSign, Loader2, UserPlus, Plus, X } from 'lucide-react'
 
 interface ClientFormProps {
   repId: string
@@ -20,20 +19,6 @@ const UPSELL_EDIT_STAGES: { value: PipelineStage; label: string }[] = [
   { value: 'upsell_won', label: 'Project Done' },
 ]
 
-const UPSELLER_SERVICES = [
-  'Premium Editing Package',
-  'Enhanced Cover Design',
-  'Audiobook Production',
-  'Print Edition Upgrade',
-  'Extended Marketing Campaign',
-  'Social Media Promotion',
-  'Book Trailer Video',
-  'Translation Services',
-  'Series Formatting Package',
-  'Author Branding Kit',
-  'Author Website Setup',
-  'Email Marketing Campaign',
-]
 
 const QUALITY_OPTIONS: { value: LeadQuality; label: string; Icon: typeof ThumbsUp; active: string; iconActive: string }[] = [
   { value: 'good',    label: 'Good',    Icon: ThumbsUp,   active: 'bg-emerald-50 border-emerald-400 text-emerald-700', iconActive: 'text-emerald-500' },
@@ -57,13 +42,21 @@ export default function ClientForm({ repId, userRole, initial = {}, mode }: Clie
     new_payment:       '',
     refund_amount:     initial.refund_amount != null ? String(Math.round(Number(initial.refund_amount))) : '',
     chargeback_amount: initial.chargeback_amount != null ? String(Math.round(Number(initial.chargeback_amount))) : '',
+    refund_agent:      (initial.refund_agent     ?? null) as DeductionAgent | null,
+    chargeback_agent:  (initial.chargeback_agent ?? null) as DeductionAgent | null,
     stage:             initial.stage ?? stages[0].value,
     notes:             initial.notes ?? '',
     service_notes:     initial.service_notes ?? '',
     payment_status:    (initial.payment_status ?? 'full') as PaymentStatus,
     lead_quality:      (initial.lead_quality ?? null) as LeadQuality | null,
-    lead_source:       (initial.lead_source ?? '') as LeadSource | '',
-    upsell_services:   (initial.upsell_services ?? []) as string[],
+    lead_source:          (initial.lead_source ?? '') as LeadSource | '',
+    upsell_payment_status: (initial.upsell_payment_status ?? null) as UpsellPaymentStatus | null,
+    upsell_service_items: Array.isArray(initial.upsell_service_items)
+      ? (initial.upsell_service_items as { service: string; amount: number }[]).map(i => ({
+          service: i.service ?? '',
+          amount:  i.amount  != null ? String(Math.round(Number(i.amount))) : '',
+        }))
+      : [] as { service: string; amount: string }[],
   })
 
   function set(field: string, value: string) {
@@ -77,11 +70,15 @@ export default function ClientForm({ repId, userRole, initial = {}, mode }: Clie
       const supabase = createClient()
 
       if (userRole === 'upseller' && mode === 'edit') {
+        const items = form.upsell_service_items
+          .filter(i => i.service.trim())
+          .map(i => ({ service: i.service.trim(), amount: Math.round(Number(i.amount) || 0) }))
+        const serviceTotal = items.reduce((s, i) => s + i.amount, 0)
         const payload = {
-          stage: form.stage,
-          notes: form.notes || null,
-          budget: form.budget ? Math.round(Number(form.budget)) : null,
-          upsell_services: form.upsell_services.length > 0 ? form.upsell_services : null,
+          stage:                  form.stage,
+          notes:                  form.notes || null,
+          upsell_service_items:   items.length > 0 ? items : null,
+          upsell_payment_status:  form.upsell_payment_status || null,
         }
         const { error } = await supabase.from('clients').update(payload).eq('id', initial.id!)
         if (error) { setError(error.message); return }
@@ -125,8 +122,50 @@ export default function ClientForm({ repId, userRole, initial = {}, mode }: Clie
           lead_quality:      form.lead_quality,
         }
         if (userRole === 'admin') {
-          payload.refund_amount     = form.refund_amount     ? Math.round(Number(form.refund_amount))     : null
-          payload.chargeback_amount = form.chargeback_amount ? Math.round(Number(form.chargeback_amount)) : null
+          const newRefund     = form.refund_amount     ? Math.round(Number(form.refund_amount))     : 0
+          const newChargeback = form.chargeback_amount ? Math.round(Number(form.chargeback_amount)) : 0
+
+          const upsellCapTotal = Array.isArray(initial.upsell_service_items)
+            ? Math.round((initial.upsell_service_items as { service: string; amount: number }[]).reduce((s, i) => s + (Number(i.amount) || 0), 0))
+            : 0
+          const capBase = initial.payment_status === 'full'
+            ? Math.round(Number(initial.budget) || 0)
+            : initial.payment_status === 'partial'
+              ? Math.round(Number(initial.paid_amount) || 0)
+              : 0
+          const grossCap = capBase + upsellCapTotal
+          if (grossCap > 0 && newRefund + newChargeback > grossCap) {
+            setError(`Total deductions ($${(newRefund + newChargeback).toLocaleString()}) cannot exceed gross received ($${grossCap.toLocaleString()}).`)
+            return
+          }
+          if (newRefund > 0 && !form.refund_agent) {
+            setError('Select which agent the refund should be deducted from.')
+            return
+          }
+          if (newChargeback > 0 && !form.chargeback_agent) {
+            setError('Select which agent the chargeback should be deducted from.')
+            return
+          }
+
+          payload.refund_amount     = newRefund     || null
+          payload.chargeback_amount = newChargeback || null
+          payload.refund_agent      = newRefund     > 0 ? form.refund_agent     : null
+          payload.chargeback_agent  = newChargeback > 0 ? form.chargeback_agent : null
+
+          if (initial.payment_status === 'full' || initial.payment_status === 'partial') {
+            const upsellTotal = Array.isArray(initial.upsell_service_items)
+              ? Math.round((initial.upsell_service_items as { service: string; amount: number }[]).reduce((s, i) => s + (Number(i.amount) || 0), 0))
+              : 0
+            const basePaid = initial.payment_status === 'full'
+              ? Math.round(Number(initial.budget)      || 0)
+              : Math.round(Number(initial.paid_amount) || 0)
+            const grossReceived = basePaid + upsellTotal
+            const net = grossReceived - newRefund - newChargeback
+            if (net <= 0) {
+              payload.payment_status = null
+              payload.paid_amount    = null
+            }
+          }
         }
         if (noBudget) {
           // First-time budget entry — save budget + payment like create mode
@@ -157,7 +196,7 @@ export default function ClientForm({ repId, userRole, initial = {}, mode }: Clie
   // True when this client has no budget set yet — unlocks budget entry in edit mode
   const noBudget = mode === 'edit' && (initial.budget == null || Number(initial.budget) === 0)
 
-  const inputClass = 'w-full border border-blue-100 rounded-lg px-3.5 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent placeholder:text-slate-400'
+  const inputClass = 'w-full glass-input rounded-lg px-3.5 py-2.5 text-sm focus:outline-none placeholder:text-slate-400'
   const labelClass = 'block text-sm font-semibold text-blue-900 mb-1.5'
 
   // ---- UpSeller edit form ----
@@ -176,21 +215,105 @@ export default function ClientForm({ repId, userRole, initial = {}, mode }: Clie
         </div>
 
         <div>
-          <label className={labelClass}>Upsell Budget / Deal Value ($)</label>
-          <div className="relative">
-            <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none">$</span>
-            <input type="number" min="0" step="1" className={`${inputClass} pl-7`} value={form.budget} onChange={e => set('budget', e.target.value)} placeholder="0.00" />
+          <label className={labelClass}>Upsell Payment</label>
+          <div className="flex gap-3">
+            {(['pending', 'paid'] as const).map(v => (
+              <button
+                key={v}
+                type="button"
+                onClick={() => setForm(prev => ({ ...prev, upsell_payment_status: prev.upsell_payment_status === v ? null : v }))}
+                className={`flex-1 py-2.5 rounded-lg border text-sm font-medium transition-colors ${
+                  form.upsell_payment_status === v
+                    ? v === 'paid'
+                      ? 'bg-emerald-600 border-emerald-600 text-white'
+                      : 'bg-amber-500 border-amber-500 text-white'
+                    : 'glass-input text-slate-600 hover:border-blue-400 hover:text-blue-700'
+                }`}
+              >
+                {v === 'paid' ? 'Paid' : 'Pending'}
+              </button>
+            ))}
           </div>
         </div>
 
         <div>
-          <label className={labelClass}>Upsell Services Sold</label>
-          <ServiceSelector
-            options={UPSELLER_SERVICES}
-            selected={form.upsell_services}
-            onChange={val => setForm(prev => ({ ...prev, upsell_services: val }))}
-            placeholder="Describe additional service…"
-          />
+          <div className="flex items-center justify-between mb-2">
+            <label className={labelClass} style={{ marginBottom: 0 }}>Services Sold</label>
+            <button
+              type="button"
+              onClick={() => setForm(prev => ({
+                ...prev,
+                upsell_service_items: [...prev.upsell_service_items, { service: '', amount: '' }],
+              }))}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-600 bg-blue-50 hover:bg-blue-100 border border-blue-100 px-3 py-1.5 rounded-lg transition-all"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              Add Service
+            </button>
+          </div>
+
+          {form.upsell_service_items.length === 0 ? (
+            <div className="glass-input rounded-xl px-4 py-6 text-center text-sm text-slate-400">
+              No services yet — click <span className="font-semibold text-blue-500">Add Service</span> to start
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {form.upsell_service_items.map((item, i) => (
+                <div key={i} className="glass rounded-xl p-3 space-y-2">
+                  <div className="flex items-start gap-2">
+                    <textarea
+                      rows={2}
+                      className={`${inputClass} resize-none`}
+                      value={item.service}
+                      onChange={e => setForm(prev => ({
+                        ...prev,
+                        upsell_service_items: prev.upsell_service_items.map((s, idx) =>
+                          idx === i ? { ...s, service: e.target.value } : s
+                        ),
+                      }))}
+                      placeholder="Describe the service sold…"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setForm(prev => ({
+                        ...prev,
+                        upsell_service_items: prev.upsell_service_items.filter((_, idx) => idx !== i),
+                      }))}
+                      className="shrink-0 w-7 h-7 flex items-center justify-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-500 transition-colors mt-0.5"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                  <div className="relative">
+                    <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none">$</span>
+                    <input
+                      type="number" min="0" step="1"
+                      className={`${inputClass} pl-7`}
+                      value={item.amount}
+                      onChange={e => setForm(prev => ({
+                        ...prev,
+                        upsell_service_items: prev.upsell_service_items.map((s, idx) =>
+                          idx === i ? { ...s, amount: e.target.value } : s
+                        ),
+                      }))}
+                      placeholder="Amount"
+                    />
+                  </div>
+                </div>
+              ))}
+
+              {form.upsell_service_items.some(i => Number(i.amount) > 0) && (
+                <div className="flex items-center justify-between bg-blue-50 border border-blue-100 rounded-lg px-4 py-2.5">
+                  <span className="text-xs font-semibold text-blue-700">Total Deal Value</span>
+                  <span className="text-sm font-bold text-blue-900 tabular-nums">
+                    ${form.upsell_service_items
+                      .reduce((s, i) => s + (Number(i.amount) || 0), 0)
+                      .toLocaleString('en-US')}
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         <div>
@@ -272,7 +395,7 @@ export default function ClientForm({ repId, userRole, initial = {}, mode }: Clie
                   className={`flex-1 py-2.5 rounded-lg border text-sm font-medium transition-colors ${
                     form.payment_status === v
                       ? 'bg-blue-600 border-blue-600 text-white'
-                      : 'bg-white border-blue-100 text-slate-600 hover:border-blue-400 hover:text-blue-700'
+                      : 'glass-input text-slate-600 hover:border-blue-400 hover:text-blue-700'
                   }`}>
                   {v === 'full' ? 'Fully Paid' : 'Partially Paid'}
                 </button>
@@ -333,7 +456,7 @@ export default function ClientForm({ repId, userRole, initial = {}, mode }: Clie
                   className={`flex-1 py-2.5 rounded-lg border text-sm font-medium transition-colors ${
                     form.payment_status === v
                       ? 'bg-blue-600 border-blue-600 text-white'
-                      : 'bg-white border-blue-100 text-slate-600 hover:border-blue-400 hover:text-blue-700'
+                      : 'glass-input text-slate-600 hover:border-blue-400 hover:text-blue-700'
                   }`}>
                   {v === 'full' ? 'Fully Paid' : 'Partially Paid'}
                 </button>
@@ -472,7 +595,7 @@ export default function ClientForm({ repId, userRole, initial = {}, mode }: Clie
                 type="button"
                 onClick={() => setForm(prev => ({ ...prev, lead_quality: isSelected ? null : value }))}
                 className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg border text-sm font-medium transition-colors ${
-                  isSelected ? active : 'bg-white border-blue-100 text-slate-500 hover:border-blue-300 hover:text-slate-700'
+                  isSelected ? active : 'glass-input text-slate-500 hover:border-blue-300 hover:text-slate-700'
                 }`}
               >
                 <Icon className={`w-4 h-4 ${isSelected ? iconActive : 'text-slate-400'}`} />
@@ -485,37 +608,116 @@ export default function ClientForm({ repId, userRole, initial = {}, mode }: Clie
 
       {/* Admin-only: Refund & Chargeback */}
       {userRole === 'admin' && mode === 'edit' && (
-        <div className="border border-red-100 rounded-xl p-4 bg-red-50/40 space-y-4">
+        <div className="border border-red-100 rounded-xl p-4 bg-red-50/40 space-y-5">
           <p className="text-xs font-bold text-red-500 uppercase tracking-widest">Admin Adjustments</p>
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-semibold text-red-700 mb-1.5">Refund Amount</label>
-              <div className="relative">
-                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none">$</span>
-                <input
-                  type="number" min="0" step="1"
-                  className={`${inputClass} pl-7 border-red-200 focus:ring-red-400`}
-                  value={form.refund_amount}
-                  onChange={e => set('refund_amount', e.target.value)}
-                  placeholder="0"
-                />
+
+          {/* Refund row */}
+          <div className="space-y-2">
+            <p className="text-xs font-bold text-red-600 uppercase tracking-wide">Refund</p>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 mb-1.5">Amount</label>
+                <div className="relative">
+                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none">$</span>
+                  <input
+                    type="number" min="0" step="1"
+                    className={`${inputClass} pl-7`}
+                    value={form.refund_amount}
+                    onChange={e => set('refund_amount', e.target.value)}
+                    placeholder="0"
+                  />
+                </div>
               </div>
-            </div>
-            <div>
-              <label className="block text-sm font-semibold text-red-700 mb-1.5">Chargeback Amount</label>
-              <div className="relative">
-                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none">$</span>
-                <input
-                  type="number" min="0" step="1"
-                  className={`${inputClass} pl-7 border-red-200 focus:ring-red-400`}
-                  value={form.chargeback_amount}
-                  onChange={e => set('chargeback_amount', e.target.value)}
-                  placeholder="0"
-                />
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 mb-1.5">
+                  Deduct from {Number(form.refund_amount) > 0 && <span className="text-red-500">*</span>}
+                </label>
+                <div className="flex gap-2">
+                  {(['frontseller', 'upseller'] as const).map(agent => (
+                    <button
+                      key={agent}
+                      type="button"
+                      onClick={() => setForm(prev => ({ ...prev, refund_agent: prev.refund_agent === agent ? null : agent }))}
+                      className={`flex-1 py-2 rounded-lg border text-xs font-semibold transition-colors ${
+                        form.refund_agent === agent
+                          ? 'bg-red-500 border-red-500 text-white'
+                          : 'glass-input text-slate-500 hover:border-red-300 hover:text-red-600'
+                      }`}
+                    >
+                      {agent === 'frontseller' ? 'Front Seller' : 'Up Seller'}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
           </div>
-          <p className="text-xs text-red-400">These amounts are deducted from the rep's earnings totals.</p>
+
+          {/* Chargeback row */}
+          <div className="space-y-2">
+            <p className="text-xs font-bold text-orange-600 uppercase tracking-wide">Chargeback</p>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 mb-1.5">Amount</label>
+                <div className="relative">
+                  <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none">$</span>
+                  <input
+                    type="number" min="0" step="1"
+                    className={`${inputClass} pl-7`}
+                    value={form.chargeback_amount}
+                    onChange={e => set('chargeback_amount', e.target.value)}
+                    placeholder="0"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-500 mb-1.5">
+                  Deduct from {Number(form.chargeback_amount) > 0 && <span className="text-red-500">*</span>}
+                </label>
+                <div className="flex gap-2">
+                  {(['frontseller', 'upseller'] as const).map(agent => (
+                    <button
+                      key={agent}
+                      type="button"
+                      onClick={() => setForm(prev => ({ ...prev, chargeback_agent: prev.chargeback_agent === agent ? null : agent }))}
+                      className={`flex-1 py-2 rounded-lg border text-xs font-semibold transition-colors ${
+                        form.chargeback_agent === agent
+                          ? 'bg-orange-500 border-orange-500 text-white'
+                          : 'glass-input text-slate-500 hover:border-orange-300 hover:text-orange-600'
+                      }`}
+                    >
+                      {agent === 'frontseller' ? 'Front Seller' : 'Up Seller'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Live net preview */}
+          {(() => {
+            const refund     = Math.round(Number(form.refund_amount)     || 0)
+            const chargeback = Math.round(Number(form.chargeback_amount) || 0)
+            if (refund === 0 && chargeback === 0) return null
+            const upsellTotal = Array.isArray(initial.upsell_service_items)
+              ? Math.round((initial.upsell_service_items as { service: string; amount: number }[]).reduce((s, i) => s + (Number(i.amount) || 0), 0))
+              : 0
+            const basePaid = initial.payment_status === 'full'
+              ? Math.round(Number(initial.budget)      || 0)
+              : initial.payment_status === 'partial'
+                ? Math.round(Number(initial.paid_amount) || 0)
+                : 0
+            const gross = basePaid + upsellTotal
+            const net = Math.max(0, gross - refund - chargeback)
+            return (
+              <div className="flex items-center justify-between bg-white/60 rounded-lg px-3.5 py-2.5 border border-red-100">
+                <span className="text-xs font-semibold text-slate-600">Net after deductions</span>
+                <span className={`text-sm font-bold tabular-nums ${net === 0 ? 'text-red-600' : 'text-slate-800'}`}>
+                  ${net.toLocaleString('en-US')}
+                  {net === 0 && <span className="ml-2 text-xs font-semibold text-red-500">— payment will be cleared</span>}
+                </span>
+              </div>
+            )
+          })()}
         </div>
       )}
 

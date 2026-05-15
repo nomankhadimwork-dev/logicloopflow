@@ -1,16 +1,45 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useState, useTransition, useEffect } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { Workflow } from 'lucide-react'
+import { Workflow, AlertCircle, CheckCircle, X } from 'lucide-react'
+
+function LoginToast({ name, onDismiss }: { name: string; onDismiss: () => void }) {
+  const [visible, setVisible] = useState(false)
+
+  useEffect(() => {
+    const t = setTimeout(() => setVisible(true), 10)
+    return () => clearTimeout(t)
+  }, [])
+
+  return (
+    <div
+      className={`fixed bottom-6 right-6 z-50 flex items-center gap-3 bg-white border border-emerald-100 shadow-xl shadow-emerald-100/40 rounded-2xl px-4 py-3 min-w-[260px] transition-all duration-500 ease-out ${
+        visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'
+      }`}
+    >
+      <div className="w-9 h-9 rounded-xl bg-emerald-500 flex items-center justify-center shrink-0 shadow-sm shadow-emerald-300">
+        <CheckCircle className="w-4.5 h-4.5 text-white" strokeWidth={2.5} />
+      </div>
+      <div className="flex-1 min-w-0">
+        <p className="text-sm font-bold text-slate-800 leading-tight">Welcome back! 👋</p>
+        <p className="text-xs text-slate-400 mt-0.5 truncate">Signed in as {name}</p>
+      </div>
+      <button onClick={onDismiss} className="text-slate-300 hover:text-slate-500 transition-colors shrink-0 ml-1">
+        <X className="w-3.5 h-3.5" />
+      </button>
+    </div>
+  )
+}
 
 export default function LoginPage() {
   const router = useRouter()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
+  const [successName, setSuccessName] = useState('')
   const [isPending, startTransition] = useTransition()
 
   function handleSubmit(e: React.FormEvent) {
@@ -18,12 +47,23 @@ export default function LoginPage() {
     setError('')
     startTransition(async () => {
       const supabase = createClient()
-      const { error } = await supabase.auth.signInWithPassword({ email, password })
+      const { data, error } = await supabase.auth.signInWithPassword({ email, password })
       if (error) {
-        setError(error.message)
+        const msg = error.message.toLowerCase()
+        if (msg.includes('invalid') || msg.includes('credentials') || msg.includes('password') || msg.includes('user')) {
+          setError('Incorrect email or password. Please try again.')
+        } else if (msg.includes('email')) {
+          setError('Please enter a valid email address.')
+        } else {
+          setError('Something went wrong. Please try again.')
+        }
       } else {
-        router.push('/dashboard')
-        router.refresh()
+        const name = data.user?.email?.split('@')[0] ?? 'you'
+        setSuccessName(name)
+        setTimeout(() => {
+          router.push('/dashboard')
+          router.refresh()
+        }, 1500)
       }
     })
   }
@@ -88,8 +128,10 @@ export default function LoginPage() {
                 type="email"
                 required
                 value={email}
-                onChange={e => setEmail(e.target.value)}
-                className="w-full border border-slate-200 rounded-lg px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white placeholder:text-slate-400"
+                onChange={e => { setEmail(e.target.value); setError('') }}
+                className={`w-full border rounded-lg px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 bg-white placeholder:text-slate-400 transition-colors ${
+                  error ? 'border-red-400 focus:ring-red-400' : 'border-slate-200 focus:ring-blue-500'
+                }`}
                 placeholder="you@company.com"
               />
             </div>
@@ -99,14 +141,19 @@ export default function LoginPage() {
                 type="password"
                 required
                 value={password}
-                onChange={e => setPassword(e.target.value)}
-                className="w-full border border-slate-200 rounded-lg px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white placeholder:text-slate-400"
+                onChange={e => { setPassword(e.target.value); setError('') }}
+                className={`w-full border rounded-lg px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 bg-white placeholder:text-slate-400 transition-colors ${
+                  error ? 'border-red-400 focus:ring-red-400' : 'border-slate-200 focus:ring-blue-500'
+                }`}
                 placeholder="••••••••"
               />
             </div>
 
             {error && (
-              <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3.5 py-2.5">{error}</p>
+              <div className="flex items-start gap-2.5 bg-red-50 border border-red-200 rounded-lg px-3.5 py-2.5">
+                <AlertCircle className="w-4 h-4 text-red-500 shrink-0 mt-0.5" />
+                <p className="text-sm text-red-600 font-medium">{error}</p>
+              </div>
             )}
 
             <button
@@ -124,6 +171,10 @@ export default function LoginPage() {
           </p>
         </div>
       </div>
+
+      {successName && (
+        <LoginToast name={successName} onDismiss={() => setSuccessName('')} />
+      )}
     </div>
   )
 }

@@ -22,7 +22,6 @@ function navLinks(role: Profile['role']) {
     { href: '/upsell/dashboard', label: 'Dashboard',    icon: Home },
     { href: '/upsell',           label: 'Upsell Queue', icon: ArrowUpCircle },
   ]
-  // frontseller
   return [
     { href: '/clients',     label: 'This Month', icon: TrendingUp },
     { href: '/clients/all', label: 'All Leads',  icon: LayoutList },
@@ -48,9 +47,9 @@ export default function Sidebar({ profile }: SidebarProps) {
   }
 
   return (
-    <aside className="w-56 shrink-0 bg-blue-900 flex flex-col h-full">
+    <aside className="w-56 shrink-0 glass-dark flex flex-col h-full">
       {/* Logo */}
-      <div className="flex items-center gap-2.5 px-5 py-5 border-b border-blue-800">
+      <div className="flex items-center gap-2.5 px-5 py-5 border-b border-white/[0.07]">
         <div className="w-8 h-8 rounded-lg bg-white/10 flex items-center justify-center">
           <Workflow className="w-4 h-4 text-white" />
         </div>
@@ -59,7 +58,7 @@ export default function Sidebar({ profile }: SidebarProps) {
 
       {/* Role badge */}
       <div className="px-5 pt-4 pb-1">
-        <span className="text-xs font-semibold uppercase tracking-widest text-blue-400">
+        <span className="text-xs font-semibold uppercase tracking-widest text-blue-300/70">
           {ROLE_LABELS[profile.role]}
         </span>
       </div>
@@ -74,10 +73,10 @@ export default function Sidebar({ profile }: SidebarProps) {
             <Link
               key={href}
               href={href}
-              className={`flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+              className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${
                 active
-                  ? 'bg-white/15 text-white'
-                  : 'text-blue-200 hover:bg-white/10 hover:text-white'
+                  ? 'bg-white/15 text-white shadow-sm'
+                  : 'text-white/50 hover:bg-white/8 hover:text-white/90'
               }`}
             >
               <Icon className="w-4 h-4 shrink-0" />
@@ -88,14 +87,14 @@ export default function Sidebar({ profile }: SidebarProps) {
       </nav>
 
       {/* Profile + sign out */}
-      <div className="px-3 py-4 border-t border-blue-800">
+      <div className="px-3 py-4 border-t border-white/[0.07]">
         <div className="px-3 py-2 mb-1">
-          <p className="text-xs font-semibold text-white truncate">{profile.full_name || profile.email}</p>
-          <p className="text-xs text-blue-300">{ROLE_LABELS[profile.role]}</p>
+          <p className="text-xs font-semibold text-white/80 truncate">{profile.full_name || profile.email}</p>
+          <p className="text-xs text-white/35">{ROLE_LABELS[profile.role]}</p>
         </div>
         <button
           onClick={handleSignOut}
-          className="flex items-center gap-2.5 w-full px-3 py-2 rounded-lg text-sm text-blue-300 hover:bg-white/10 hover:text-white transition-colors"
+          className="flex items-center gap-2.5 w-full px-3 py-2 rounded-xl text-sm text-white/40 hover:bg-white/8 hover:text-white/80 transition-all"
         >
           <LogOut className="w-4 h-4" />
           Sign out
