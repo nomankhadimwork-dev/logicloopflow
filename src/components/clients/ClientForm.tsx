@@ -3,12 +3,13 @@
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
-import { stagesForRole, LEAD_SOURCES, type Client, type DeductionAgent, type LeadQuality, type LeadSource, type PaymentStatus, type PipelineStage, type UpsellPaymentStatus, type UserRole } from '@/lib/types'
+import { stagesForRole, LEAD_SOURCES, type Client, type DeductionAgent, type LeadQuality, type LeadSource, type NoteEntry, type PaymentStatus, type PipelineStage, type UpsellPaymentStatus, type UserRole } from '@/lib/types'
 import { useToast } from '@/components/ui/ToastProvider'
-import { ThumbsUp, Minus, ThumbsDown, CheckCircle, CreditCard, AlertCircle, DollarSign, Loader2, UserPlus, Plus, X } from 'lucide-react'
+import { ThumbsUp, Minus, ThumbsDown, CheckCircle, CreditCard, AlertCircle, DollarSign, Loader2, UserPlus, Plus, X, CalendarClock, MessageSquarePlus, FileText } from 'lucide-react'
 
 interface ClientFormProps {
   repId: string
+  authorName: string
   userRole: UserRole
   initial?: Partial<Client>
   mode: 'create' | 'edit'
@@ -19,14 +20,13 @@ const UPSELL_EDIT_STAGES: { value: PipelineStage; label: string }[] = [
   { value: 'upsell_won', label: 'Project Done' },
 ]
 
-
 const QUALITY_OPTIONS: { value: LeadQuality; label: string; Icon: typeof ThumbsUp; active: string; iconActive: string }[] = [
   { value: 'good',    label: 'Good',    Icon: ThumbsUp,   active: 'bg-emerald-50 border-emerald-400 text-emerald-700', iconActive: 'text-emerald-500' },
   { value: 'average', label: 'Average', Icon: Minus,      active: 'bg-amber-50 border-amber-400 text-amber-700',       iconActive: 'text-amber-500' },
   { value: 'bad',     label: 'Bad',     Icon: ThumbsDown, active: 'bg-red-50 border-red-400 text-red-700',             iconActive: 'text-red-500' },
 ]
 
-export default function ClientForm({ repId, userRole, initial = {}, mode }: ClientFormProps) {
+export default function ClientForm({ repId, authorName, userRole, initial = {}, mode }: ClientFormProps) {
   const router = useRouter()
   const { showToast } = useToast()
   const [isPending, startTransition] = useTransition()
@@ -49,8 +49,11 @@ export default function ClientForm({ repId, userRole, initial = {}, mode }: Clie
     service_notes:     initial.service_notes ?? '',
     payment_status:    (initial.payment_status ?? 'full') as PaymentStatus,
     lead_quality:      (initial.lead_quality ?? null) as LeadQuality | null,
-    lead_source:          (initial.lead_source ?? '') as LeadSource | '',
+    lead_source:       (initial.lead_source ?? '') as LeadSource | '',
     upsell_payment_status: (initial.upsell_payment_status ?? null) as UpsellPaymentStatus | null,
+    followup_date:     initial.followup_date ?? '',
+    handoff_note:      initial.handoff_note ?? '',
+    quick_note:        '',
     upsell_service_items: Array.isArray(initial.upsell_service_items)
       ? (initial.upsell_service_items as { service: string; amount: number }[]).map(i => ({
           service: i.service ?? '',
@@ -63,6 +66,14 @@ export default function ClientForm({ repId, userRole, initial = {}, mode }: Clie
     setForm(prev => ({ ...prev, [field]: value }))
   }
 
+  function buildNotesLogEntry(): NoteEntry[] | null {
+    const existingLog = Array.isArray(initial.notes_log) ? (initial.notes_log as NoteEntry[]) : []
+    if (form.quick_note.trim()) {
+      return [...existingLog, { text: form.quick_note.trim(), author: authorName, created_at: new Date().toISOString() }]
+    }
+    return existingLog.length > 0 ? existingLog : null
+  }
+
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     setError('')
@@ -73,12 +84,12 @@ export default function ClientForm({ repId, userRole, initial = {}, mode }: Clie
         const items = form.upsell_service_items
           .filter(i => i.service.trim())
           .map(i => ({ service: i.service.trim(), amount: Math.round(Number(i.amount) || 0) }))
-        const serviceTotal = items.reduce((s, i) => s + i.amount, 0)
         const payload = {
           stage:                  form.stage,
           notes:                  form.notes || null,
           upsell_service_items:   items.length > 0 ? items : null,
           upsell_payment_status:  form.upsell_payment_status || null,
+          notes_log:              buildNotesLogEntry(),
         }
         const { error } = await supabase.from('clients').update(payload).eq('id', initial.id!)
         if (error) { setError(error.message); return }
@@ -89,6 +100,17 @@ export default function ClientForm({ repId, userRole, initial = {}, mode }: Clie
       }
 
       if (mode === 'create') {
+        // Duplicate check
+        const [{ data: emailDupe }, { data: phoneDupe }] = await Promise.all([
+          supabase.from('clients').select('id, name').eq('email', form.email).limit(1),
+          supabase.from('clients').select('id, name').eq('phone', form.phone).limit(1),
+        ])
+        const dupe = emailDupe?.[0] || phoneDupe?.[0]
+        if (dupe) {
+          setError(`Duplicate: "${(dupe as { name: string }).name}" already has this email or phone. Edit that client instead.`)
+          return
+        }
+
         const budget   = form.budget    ? Math.round(Number(form.budget))    : null
         const paidRaw  = form.payment_status === 'partial' && form.paid_amount ? Math.round(Number(form.paid_amount)) : null
         const autoFull = budget != null && paidRaw != null && paidRaw >= budget
@@ -104,6 +126,8 @@ export default function ClientForm({ repId, userRole, initial = {}, mode }: Clie
           payment_status: autoFull ? 'full' : (form.payment_status || null),
           lead_quality:   form.lead_quality,
           lead_source:    form.lead_source || null,
+          followup_date:  form.stage === 'followup_later' ? (form.followup_date || null) : null,
+          handoff_note:   form.stage === 'ready_for_upsell' ? (form.handoff_note || null) : null,
         }
         const { error } = await supabase.from('clients').insert({ ...payload, rep_id: repId })
         if (error) { setError(error.message); return }
@@ -111,7 +135,6 @@ export default function ClientForm({ repId, userRole, initial = {}, mode }: Clie
         router.push('/clients')
         router.refresh()
       } else {
-        // Edit: budget locked; payment_status/paid_amount only update if new payment added
         const payload: Record<string, unknown> = {
           name:              form.name,
           phone:             form.phone,
@@ -120,6 +143,9 @@ export default function ClientForm({ repId, userRole, initial = {}, mode }: Clie
           notes:             form.notes || null,
           service_notes:     form.service_notes || null,
           lead_quality:      form.lead_quality,
+          followup_date:     form.stage === 'followup_later' ? (form.followup_date || null) : null,
+          handoff_note:      form.stage === 'ready_for_upsell' ? (form.handoff_note || null) : (initial.handoff_note ?? null),
+          notes_log:         buildNotesLogEntry(),
         }
         if (userRole === 'admin') {
           const newRefund     = form.refund_amount     ? Math.round(Number(form.refund_amount))     : 0
@@ -168,7 +194,6 @@ export default function ClientForm({ repId, userRole, initial = {}, mode }: Clie
           }
         }
         if (noBudget) {
-          // First-time budget entry — save budget + payment like create mode
           const budget   = form.budget ? Math.round(Number(form.budget)) : null
           const paidRaw  = form.payment_status === 'partial' && form.paid_amount ? Math.round(Number(form.paid_amount)) : null
           const autoFull = budget != null && paidRaw != null && paidRaw >= budget
@@ -193,9 +218,7 @@ export default function ClientForm({ repId, userRole, initial = {}, mode }: Clie
     })
   }
 
-  // True when this client has no budget set yet — unlocks budget entry in edit mode
   const noBudget = mode === 'edit' && (initial.budget == null || Number(initial.budget) === 0)
-
   const inputClass = 'w-full glass-input rounded-lg px-3.5 py-2.5 text-sm focus:outline-none placeholder:text-slate-400'
   const labelClass = 'block text-sm font-semibold text-blue-900 mb-1.5'
 
@@ -235,6 +258,17 @@ export default function ClientForm({ repId, userRole, initial = {}, mode }: Clie
             ))}
           </div>
         </div>
+
+        {/* Handoff note from front seller — read only */}
+        {initial.handoff_note && (
+          <div className="rounded-xl border border-blue-100 bg-blue-50/60 p-4">
+            <div className="flex items-center gap-1.5 mb-2">
+              <FileText className="w-3.5 h-3.5 text-blue-500" />
+              <p className="text-xs font-semibold text-blue-600 uppercase tracking-wide">Handoff Note from Front Seller</p>
+            </div>
+            <p className="text-sm text-slate-700 whitespace-pre-line">{initial.handoff_note}</p>
+          </div>
+        )}
 
         <div>
           <div className="flex items-center justify-between mb-2">
@@ -321,6 +355,21 @@ export default function ClientForm({ repId, userRole, initial = {}, mode }: Clie
           <textarea rows={3} className={inputClass} value={form.notes} onChange={e => set('notes', e.target.value)} placeholder="Add upsell notes…" />
         </div>
 
+        <div>
+          <div className="flex items-center gap-2 mb-1.5">
+            <MessageSquarePlus className="w-3.5 h-3.5 text-slate-400" />
+            <label className="text-sm font-semibold text-blue-900">Add to Activity Log</label>
+          </div>
+          <textarea
+            rows={2}
+            className={inputClass}
+            value={form.quick_note}
+            onChange={e => set('quick_note', e.target.value)}
+            placeholder="Quick note for activity history (optional)…"
+          />
+          <p className="text-xs text-slate-400 mt-1">Appended to log with your name and timestamp.</p>
+        </div>
+
         {error && <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3.5 py-2.5">{error}</p>}
         <div className="flex items-center gap-3 pt-1">
           <button type="submit" disabled={isPending} className="bg-blue-600 text-white rounded-lg px-6 py-2.5 text-sm font-semibold hover:bg-blue-700 disabled:opacity-50 transition-colors">
@@ -370,6 +419,41 @@ export default function ClientForm({ repId, userRole, initial = {}, mode }: Clie
         </div>
       </div>
 
+      {/* Follow-up date — only when stage is followup_later */}
+      {form.stage === 'followup_later' && (
+        <div>
+          <div className="flex items-center gap-2 mb-1.5">
+            <CalendarClock className="w-3.5 h-3.5 text-orange-500" />
+            <label className="text-sm font-semibold text-blue-900">Follow-up Date</label>
+          </div>
+          <input
+            type="date"
+            className={inputClass}
+            value={form.followup_date}
+            onChange={e => set('followup_date', e.target.value)}
+            min={new Date().toISOString().slice(0, 10)}
+          />
+          <p className="text-xs text-slate-400 mt-1">You&apos;ll see overdue follow-ups at the top of your dashboard.</p>
+        </div>
+      )}
+
+      {/* Handoff note — only when stage is ready_for_upsell */}
+      {form.stage === 'ready_for_upsell' && (
+        <div>
+          <div className="flex items-center gap-2 mb-1.5">
+            <FileText className="w-3.5 h-3.5 text-emerald-500" />
+            <label className="text-sm font-semibold text-blue-900">Handoff Note for Upseller</label>
+          </div>
+          <textarea
+            rows={3}
+            className={inputClass}
+            value={form.handoff_note}
+            onChange={e => set('handoff_note', e.target.value)}
+            placeholder="Key context for the upsell team (client needs, objections, preferences)…"
+          />
+        </div>
+      )}
+
       {/* Services textarea */}
       <div>
         <label className={labelClass}>Services</label>
@@ -387,7 +471,6 @@ export default function ClientForm({ repId, userRole, initial = {}, mode }: Clie
         <label className={labelClass}>Payment</label>
 
         {mode === 'create' ? (
-          /* ---- CREATE: toggle + editable inputs ---- */
           <>
             <div className="flex gap-3 mb-3">
               {(['full', 'partial'] as const).map(v => (
@@ -444,7 +527,6 @@ export default function ClientForm({ repId, userRole, initial = {}, mode }: Clie
             )}
           </>
         ) : noBudget ? (
-          /* ---- EDIT (no budget yet): allow setting budget + payment for the first time ---- */
           <>
             <div className="flex items-center gap-2 mb-3 px-3.5 py-2.5 bg-amber-50 border border-amber-200 rounded-lg">
               <DollarSign className="w-4 h-4 text-amber-500 shrink-0" />
@@ -504,9 +586,7 @@ export default function ClientForm({ repId, userRole, initial = {}, mode }: Clie
             )}
           </>
         ) : (
-          /* ---- EDIT: budget locked, show status + optional add-payment ---- */
           <div className="space-y-3">
-            {/* Total budget — read only */}
             {form.budget && (
               <div className="flex items-center justify-between bg-slate-50 border border-blue-100 rounded-lg px-4 py-3">
                 <div className="flex items-center gap-2">
@@ -611,7 +691,6 @@ export default function ClientForm({ repId, userRole, initial = {}, mode }: Clie
         <div className="border border-red-100 rounded-xl p-4 bg-red-50/40 space-y-5">
           <p className="text-xs font-bold text-red-500 uppercase tracking-widest">Admin Adjustments</p>
 
-          {/* Refund row */}
           <div className="space-y-2">
             <p className="text-xs font-bold text-red-600 uppercase tracking-wide">Refund</p>
             <div className="grid grid-cols-2 gap-3">
@@ -619,13 +698,8 @@ export default function ClientForm({ repId, userRole, initial = {}, mode }: Clie
                 <label className="block text-xs font-semibold text-slate-500 mb-1.5">Amount</label>
                 <div className="relative">
                   <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none">$</span>
-                  <input
-                    type="number" min="0" step="1"
-                    className={`${inputClass} pl-7`}
-                    value={form.refund_amount}
-                    onChange={e => set('refund_amount', e.target.value)}
-                    placeholder="0"
-                  />
+                  <input type="number" min="0" step="1" className={`${inputClass} pl-7`}
+                    value={form.refund_amount} onChange={e => set('refund_amount', e.target.value)} placeholder="0" />
                 </div>
               </div>
               <div>
@@ -634,16 +708,13 @@ export default function ClientForm({ repId, userRole, initial = {}, mode }: Clie
                 </label>
                 <div className="flex gap-2">
                   {(['frontseller', 'upseller'] as const).map(agent => (
-                    <button
-                      key={agent}
-                      type="button"
+                    <button key={agent} type="button"
                       onClick={() => setForm(prev => ({ ...prev, refund_agent: prev.refund_agent === agent ? null : agent }))}
                       className={`flex-1 py-2 rounded-lg border text-xs font-semibold transition-colors ${
                         form.refund_agent === agent
                           ? 'bg-red-500 border-red-500 text-white'
                           : 'glass-input text-slate-500 hover:border-red-300 hover:text-red-600'
-                      }`}
-                    >
+                      }`}>
                       {agent === 'frontseller' ? 'Front Seller' : 'Up Seller'}
                     </button>
                   ))}
@@ -652,7 +723,6 @@ export default function ClientForm({ repId, userRole, initial = {}, mode }: Clie
             </div>
           </div>
 
-          {/* Chargeback row */}
           <div className="space-y-2">
             <p className="text-xs font-bold text-orange-600 uppercase tracking-wide">Chargeback</p>
             <div className="grid grid-cols-2 gap-3">
@@ -660,13 +730,8 @@ export default function ClientForm({ repId, userRole, initial = {}, mode }: Clie
                 <label className="block text-xs font-semibold text-slate-500 mb-1.5">Amount</label>
                 <div className="relative">
                   <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none">$</span>
-                  <input
-                    type="number" min="0" step="1"
-                    className={`${inputClass} pl-7`}
-                    value={form.chargeback_amount}
-                    onChange={e => set('chargeback_amount', e.target.value)}
-                    placeholder="0"
-                  />
+                  <input type="number" min="0" step="1" className={`${inputClass} pl-7`}
+                    value={form.chargeback_amount} onChange={e => set('chargeback_amount', e.target.value)} placeholder="0" />
                 </div>
               </div>
               <div>
@@ -675,16 +740,13 @@ export default function ClientForm({ repId, userRole, initial = {}, mode }: Clie
                 </label>
                 <div className="flex gap-2">
                   {(['frontseller', 'upseller'] as const).map(agent => (
-                    <button
-                      key={agent}
-                      type="button"
+                    <button key={agent} type="button"
                       onClick={() => setForm(prev => ({ ...prev, chargeback_agent: prev.chargeback_agent === agent ? null : agent }))}
                       className={`flex-1 py-2 rounded-lg border text-xs font-semibold transition-colors ${
                         form.chargeback_agent === agent
                           ? 'bg-orange-500 border-orange-500 text-white'
                           : 'glass-input text-slate-500 hover:border-orange-300 hover:text-orange-600'
-                      }`}
-                    >
+                      }`}>
                       {agent === 'frontseller' ? 'Front Seller' : 'Up Seller'}
                     </button>
                   ))}
@@ -693,7 +755,6 @@ export default function ClientForm({ repId, userRole, initial = {}, mode }: Clie
             </div>
           </div>
 
-          {/* Live net preview */}
           {(() => {
             const refund     = Math.round(Number(form.refund_amount)     || 0)
             const chargeback = Math.round(Number(form.chargeback_amount) || 0)
@@ -726,6 +787,24 @@ export default function ClientForm({ repId, userRole, initial = {}, mode }: Clie
         <label className={labelClass}>Notes</label>
         <textarea rows={3} className={inputClass} value={form.notes} onChange={e => set('notes', e.target.value)} placeholder="Any relevant details about this client…" />
       </div>
+
+      {/* Activity log entry — edit mode only */}
+      {mode === 'edit' && (
+        <div>
+          <div className="flex items-center gap-2 mb-1.5">
+            <MessageSquarePlus className="w-3.5 h-3.5 text-slate-400" />
+            <label className="text-sm font-semibold text-blue-900">Add to Activity Log</label>
+          </div>
+          <textarea
+            rows={2}
+            className={inputClass}
+            value={form.quick_note}
+            onChange={e => set('quick_note', e.target.value)}
+            placeholder="Quick note for activity history (optional)…"
+          />
+          <p className="text-xs text-slate-400 mt-1">Appended to log with your name and timestamp.</p>
+        </div>
+      )}
 
       {error && <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg px-3.5 py-2.5">{error}</p>}
       <div className="flex items-center gap-3 pt-1">

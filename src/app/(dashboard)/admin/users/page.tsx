@@ -1,6 +1,7 @@
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import UserRoleSelector from '@/components/admin/UserRoleSelector'
+import MonthlyTargetEditor from '@/components/admin/MonthlyTargetEditor'
 import Link from 'next/link'
 import { ChevronLeft } from 'lucide-react'
 import type { Profile } from '@/lib/types'
@@ -34,7 +35,7 @@ export default async function AdminUsersPage() {
           Back to Dashboard
         </Link>
         <h1 className="text-xl font-bold text-blue-900">User Management</h1>
-        <p className="text-sm text-slate-500 mt-1">View all users and change their roles.</p>
+        <p className="text-sm text-slate-500 mt-1">Manage roles and set monthly revenue targets per rep.</p>
       </div>
 
       <div className="glass rounded-xl overflow-hidden">
@@ -44,6 +45,7 @@ export default async function AdminUsersPage() {
               <th className="text-left px-5 py-3 font-semibold text-blue-900">User</th>
               <th className="text-left px-5 py-3 font-semibold text-blue-900 hidden sm:table-cell">Joined</th>
               <th className="text-left px-5 py-3 font-semibold text-blue-900">Role</th>
+              <th className="text-left px-5 py-3 font-semibold text-blue-900 hidden md:table-cell">Monthly Target</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-white/30">
@@ -65,11 +67,18 @@ export default async function AdminUsersPage() {
                     <UserRoleSelector userId={u.id} currentRole={u.role} />
                   )}
                 </td>
+                <td className="px-5 py-3 hidden md:table-cell">
+                  {u.id === user.id ? (
+                    <MonthlyTargetEditor userId={u.id} currentTarget={u.monthly_target} />
+                  ) : (
+                    <MonthlyTargetEditor userId={u.id} currentTarget={u.monthly_target} />
+                  )}
+                </td>
               </tr>
             ))}
             {allUsers.length === 0 && (
               <tr>
-                <td colSpan={3} className="px-5 py-8 text-center text-slate-400">No users found.</td>
+                <td colSpan={4} className="px-5 py-8 text-center text-slate-400">No users found.</td>
               </tr>
             )}
           </tbody>

@@ -70,6 +70,7 @@ export default async function AdminPage() {
       revenue,
       won,
       lost,
+      target: rep.monthly_target ? Math.round(Number(rep.monthly_target)) : undefined,
       clientList: repClients,
     }
   })
@@ -98,6 +99,7 @@ export default async function AdminPage() {
       revenue,
       won:        won.length,
       lost,
+      target:     rep.monthly_target ? Math.round(Number(rep.monthly_target)) : undefined,
       clientList: claimed,
     }
   })

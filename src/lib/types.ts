@@ -16,6 +16,13 @@ export interface UpsellServiceItem {
   service: string
   amount: number
 }
+
+export interface NoteEntry {
+  text: string
+  author: string
+  created_at: string
+}
+
 export type LeadQuality = 'good' | 'average' | 'bad'
 export type LeadSource = 'smm' | 'ppc' | 'cold' | 'other'
 
@@ -24,6 +31,7 @@ export interface Profile {
   email: string
   full_name: string
   role: UserRole
+  monthly_target: number | null
   created_at: string
 }
 
@@ -51,6 +59,9 @@ export interface Client {
   upsell_payment_status: UpsellPaymentStatus | null
   lead_quality: LeadQuality | null
   lead_source: LeadSource | null
+  followup_date: string | null
+  notes_log: NoteEntry[] | null
+  handoff_note: string | null
   created_at: string
   updated_at: string
   rep?: Profile

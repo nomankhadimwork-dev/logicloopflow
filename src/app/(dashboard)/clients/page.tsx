@@ -5,7 +5,7 @@ import { StageBadge } from '@/components/clients/StageBadge'
 import { MonthlyChart } from '@/components/clients/MonthlyChart'
 import type { MonthData } from '@/components/clients/MonthlyChart'
 import { MonthSelector } from '@/components/clients/MonthSelector'
-import { Plus, Search, Users, TrendingUp, CheckCircle, CreditCard, ChevronLeft, ChevronRight, Eye, BarChart2, RotateCcw, ShieldAlert, Pencil, ArrowUpCircle } from 'lucide-react'
+import { Plus, Search, Users, TrendingUp, CheckCircle, CreditCard, ChevronLeft, ChevronRight, Eye, BarChart2, RotateCcw, ShieldAlert, Pencil, ArrowUpCircle, CalendarClock, AlertTriangle } from 'lucide-react'
 import type { Client } from '@/lib/types'
 import { FRONTSELLER_STAGES, ALL_STAGES, LEAD_SOURCES } from '@/lib/types'
 
@@ -181,8 +181,62 @@ export default async function ClientsPage({
   const safePage   = Math.min(page, totalPages)
   const clients    = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE)
 
+  // Overdue / due-today follow-ups (frontseller only, or admin viewing all)
+  const today = new Date().toISOString().slice(0, 10)
+  const overdueAll = allClients.filter(c =>
+    c.stage === 'followup_later' &&
+    c.followup_date &&
+    c.followup_date <= today
+  )
+  const dueTodayClients  = overdueAll.filter(c => c.followup_date === today)
+  const overdueClients   = overdueAll.filter(c => (c.followup_date ?? '') < today)
+
   return (
     <div className="p-6 max-w-7xl mx-auto">
+
+      {/* Overdue follow-up alert */}
+      {overdueAll.length > 0 && (
+        <div className="mb-5 glass rounded-2xl overflow-hidden border border-orange-200/60">
+          <div className="px-5 py-3.5 bg-orange-50/80 border-b border-orange-100 flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-orange-500 shrink-0" />
+            <p className="text-sm font-bold text-orange-700">
+              {overdueClients.length > 0 ? `${overdueClients.length} Overdue` : ''}
+              {overdueClients.length > 0 && dueTodayClients.length > 0 ? ' · ' : ''}
+              {dueTodayClients.length > 0 ? `${dueTodayClients.length} Due Today` : ''}
+            </p>
+          </div>
+          <div className="divide-y divide-white/30">
+            {overdueAll.slice(0, 5).map(c => {
+              const isOverdue = (c.followup_date ?? '') < today
+              return (
+                <div key={c.id} className="flex items-center justify-between px-5 py-3 hover:bg-white/40 transition-colors">
+                  <div className="flex items-center gap-3">
+                    <CalendarClock className={`w-4 h-4 shrink-0 ${isOverdue ? 'text-red-400' : 'text-orange-400'}`} />
+                    <div>
+                      <p className="text-sm font-semibold text-slate-800">{c.name}</p>
+                      <p className={`text-xs font-medium mt-0.5 ${isOverdue ? 'text-red-500' : 'text-orange-500'}`}>
+                        {isOverdue
+                          ? `Overdue since ${new Date(c.followup_date + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`
+                          : 'Due today'}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <Link href={`/clients/${c.id}`} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-blue-600 border border-blue-100 hover:bg-blue-50 transition-all">
+                      <Eye className="w-3.5 h-3.5" />
+                      View
+                    </Link>
+                    <Link href={`/clients/${c.id}/edit`} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 transition-all">
+                      <Pencil className="w-3.5 h-3.5" />
+                      Edit
+                    </Link>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Header */}
       <div className="flex items-center justify-between mb-6">

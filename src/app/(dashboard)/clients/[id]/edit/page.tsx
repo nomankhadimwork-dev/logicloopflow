@@ -14,8 +14,9 @@ export default async function EditClientPage({ params }: PageProps<'/clients/[id
   const { data: client } = await supabase.from('clients').select('*').eq('id', id).single()
   if (!client) notFound()
 
-  const { data: profile } = await supabase.from('profiles').select('role').eq('id', user.id).single()
+  const { data: profile } = await supabase.from('profiles').select('role, full_name').eq('id', user.id).single()
   const userRole = (profile?.role ?? 'frontseller') as import('@/lib/types').UserRole
+  const authorName = profile?.full_name || user.email?.split('@')[0] || 'Unknown'
   const isUpseller = userRole === 'upseller'
   const canEdit = client.rep_id === user.id || profile?.role === 'admin' ||
     (isUpseller && client.upseller_id === user.id)
@@ -34,7 +35,7 @@ export default async function EditClientPage({ params }: PageProps<'/clients/[id
       </div>
 
       <div className="glass rounded-xl p-6">
-        <ClientForm repId={user.id} userRole={userRole} initial={client} mode="edit" />
+        <ClientForm repId={user.id} authorName={authorName} userRole={userRole} initial={client} mode="edit" />
       </div>
     </div>
   )

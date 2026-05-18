@@ -2,8 +2,8 @@ import { notFound, redirect } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
 import { StageBadge } from '@/components/clients/StageBadge'
-import { ArrowLeft, Pencil, Phone, Mail, DollarSign, CheckCircle, CreditCard, AlertCircle, ThumbsUp, Minus, ThumbsDown, FileText, Clock, RotateCcw, ShieldAlert, ArrowUpCircle, UserCheck, User } from 'lucide-react'
-import { FRONTSELLER_STAGES, ALL_STAGES } from '@/lib/types'
+import { ArrowLeft, Pencil, Phone, Mail, DollarSign, CheckCircle, CreditCard, AlertCircle, ThumbsUp, Minus, ThumbsDown, FileText, Clock, RotateCcw, ShieldAlert, ArrowUpCircle, UserCheck, User, MessageSquare, CalendarClock } from 'lucide-react'
+import { FRONTSELLER_STAGES, ALL_STAGES, type NoteEntry } from '@/lib/types'
 
 export default async function ClientDetailPage({ params }: PageProps<'/clients/[id]'>) {
   const { id } = await params
@@ -111,7 +111,9 @@ export default async function ClientDetailPage({ params }: PageProps<'/clients/[
             <Mail className="w-3.5 h-3.5 text-blue-400" />
             <span className="text-xs font-semibold text-blue-400 uppercase tracking-wide">Email</span>
           </div>
-          <p className="text-sm font-semibold text-slate-800 truncate">{client.email}</p>
+          <a href={`mailto:${client.email}`} className="text-sm font-semibold text-blue-600 hover:text-blue-800 hover:underline truncate block transition-colors">
+            {client.email}
+          </a>
         </div>
 
         {/* Phone */}
@@ -120,7 +122,9 @@ export default async function ClientDetailPage({ params }: PageProps<'/clients/[
             <Phone className="w-3.5 h-3.5 text-blue-400" />
             <span className="text-xs font-semibold text-blue-400 uppercase tracking-wide">Phone</span>
           </div>
-          <p className="text-sm font-semibold text-slate-800 truncate">{client.phone}</p>
+          <a href={`tel:${client.phone}`} className="text-sm font-semibold text-blue-600 hover:text-blue-800 hover:underline truncate block transition-colors">
+            {client.phone}
+          </a>
         </div>
 
         {/* Front Seller */}
@@ -329,9 +333,67 @@ export default async function ClientDetailPage({ params }: PageProps<'/clients/[
 
       {/* Notes */}
       {client.notes && (
-        <div className="glass rounded-xl p-4">
+        <div className="glass rounded-xl p-4 mb-4">
           <p className="text-xs font-semibold text-blue-600 uppercase tracking-wide mb-1">Notes</p>
           <p className="text-sm text-slate-700 whitespace-pre-line">{client.notes}</p>
+        </div>
+      )}
+
+      {/* Follow-up date */}
+      {client.followup_date && client.stage === 'followup_later' && (
+        <div className="glass rounded-xl p-4 mb-4 border border-orange-100/60">
+          <div className="flex items-center gap-1.5 mb-1">
+            <CalendarClock className="w-3.5 h-3.5 text-orange-500" />
+            <p className="text-xs font-semibold text-orange-600 uppercase tracking-wide">Follow-up Scheduled</p>
+          </div>
+          <p className="text-sm font-semibold text-slate-800">
+            {new Date(client.followup_date + 'T00:00:00').toLocaleDateString('en-US', {
+              weekday: 'long', month: 'long', day: 'numeric', year: 'numeric'
+            })}
+          </p>
+        </div>
+      )}
+
+      {/* Handoff note */}
+      {client.handoff_note && (
+        <div className="glass rounded-xl p-4 mb-4 border border-blue-100/60">
+          <div className="flex items-center gap-1.5 mb-2">
+            <FileText className="w-3.5 h-3.5 text-blue-500" />
+            <p className="text-xs font-semibold text-blue-600 uppercase tracking-wide">Handoff Note</p>
+          </div>
+          <p className="text-sm text-slate-700 whitespace-pre-line">{client.handoff_note}</p>
+        </div>
+      )}
+
+      {/* Activity log */}
+      {Array.isArray(client.notes_log) && (client.notes_log as NoteEntry[]).length > 0 && (
+        <div className="glass rounded-xl p-4 mb-4">
+          <div className="flex items-center gap-1.5 mb-3">
+            <MessageSquare className="w-3.5 h-3.5 text-slate-400" />
+            <p className="text-xs font-semibold text-slate-600 uppercase tracking-wide">Activity Log</p>
+          </div>
+          <div className="space-y-3">
+            {[...(client.notes_log as NoteEntry[])].reverse().map((entry, i) => (
+              <div key={i} className="flex gap-3">
+                <div className="w-6 h-6 rounded-full bg-blue-100 flex items-center justify-center shrink-0 mt-0.5">
+                  <span className="text-xs font-bold text-blue-600">
+                    {entry.author.charAt(0).toUpperCase()}
+                  </span>
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-baseline gap-2 flex-wrap">
+                    <span className="text-xs font-semibold text-slate-700">{entry.author}</span>
+                    <span className="text-xs text-slate-400">
+                      {new Date(entry.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                      {' · '}
+                      {new Date(entry.created_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}
+                    </span>
+                  </div>
+                  <p className="text-sm text-slate-600 mt-0.5 whitespace-pre-line">{entry.text}</p>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       )}
     </div>

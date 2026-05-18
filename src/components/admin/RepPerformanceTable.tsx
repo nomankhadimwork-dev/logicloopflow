@@ -14,6 +14,7 @@ interface RepStat {
   revenue: number
   won: number
   lost: number
+  target?: number
   clientList: Client[]
 }
 
@@ -30,12 +31,19 @@ function conversionColor(pct: number) {
   return 'text-red-500 bg-red-50/80 border border-red-200'
 }
 
+function targetProgress(revenue: number, target: number) {
+  const pct = Math.min(100, Math.round((revenue / target) * 100))
+  const color = pct >= 100 ? 'bg-emerald-500' : pct >= 60 ? 'bg-blue-500' : pct >= 30 ? 'bg-amber-500' : 'bg-red-400'
+  return { pct, color }
+}
+
 export default function RepPerformanceTable({
   repStats,
   title = 'Rep Performance',
   variant = 'frontseller',
 }: Props) {
   const [expanded, setExpanded] = useState<string | null>(null)
+  const hasTargets = repStats.some(r => r.target && r.target > 0)
 
   function toggle(repId: string) {
     setExpanded(prev => prev === repId ? null : repId)
@@ -44,6 +52,7 @@ export default function RepPerformanceTable({
   const avatarBg   = variant === 'upseller' ? 'bg-emerald-100' : 'bg-blue-100'
   const avatarText = variant === 'upseller' ? 'text-emerald-600' : 'text-blue-600'
   const stages     = variant === 'upseller' ? ALL_STAGES : FRONTSELLER_STAGES
+  const colSpan    = hasTargets ? 8 : 7
 
   return (
     <div className="glass rounded-2xl overflow-hidden">
@@ -60,6 +69,9 @@ export default function RepPerformanceTable({
             <th className="text-right px-5 py-2.5 font-semibold text-blue-900 text-xs uppercase tracking-wide">Won</th>
             <th className="text-right px-5 py-2.5 font-semibold text-blue-900 text-xs uppercase tracking-wide">Lost</th>
             <th className="text-right px-5 py-2.5 font-semibold text-blue-900 text-xs uppercase tracking-wide hidden sm:table-cell">Revenue</th>
+            {hasTargets && (
+              <th className="text-left px-5 py-2.5 font-semibold text-blue-900 text-xs uppercase tracking-wide hidden sm:table-cell">vs Target</th>
+            )}
             <th className="text-right px-5 py-2.5 font-semibold text-blue-900 text-xs uppercase tracking-wide">Conversion</th>
             <th className="px-5 py-2.5" />
           </tr>
@@ -67,6 +79,8 @@ export default function RepPerformanceTable({
         <tbody>
           {repStats.map(rep => {
             const conversionPct = rep.clients > 0 ? Math.round((rep.won / rep.clients) * 100) : 0
+            const hasTarget = rep.target && rep.target > 0
+            const progress = hasTarget ? targetProgress(rep.revenue, rep.target!) : null
 
             return (
               <Fragment key={rep.repId}>
@@ -90,6 +104,30 @@ export default function RepPerformanceTable({
                   <td className="px-5 py-2.5 text-right font-bold text-blue-900 tabular-nums hidden sm:table-cell">
                     ${rep.revenue.toLocaleString('en-US')}
                   </td>
+                  {hasTargets && (
+                    <td className="px-5 py-2.5 hidden sm:table-cell">
+                      {progress ? (
+                        <div className="min-w-[120px]">
+                          <div className="flex items-center justify-between mb-1">
+                            <span className={`text-xs font-bold tabular-nums ${progress.pct >= 100 ? 'text-emerald-600' : 'text-slate-600'}`}>
+                              {progress.pct}%
+                            </span>
+                            <span className="text-xs text-slate-400 tabular-nums">
+                              of ${rep.target!.toLocaleString()}
+                            </span>
+                          </div>
+                          <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
+                            <div
+                              className={`h-full rounded-full transition-all ${progress.color}`}
+                              style={{ width: `${progress.pct}%` }}
+                            />
+                          </div>
+                        </div>
+                      ) : (
+                        <span className="text-xs text-slate-300">No target</span>
+                      )}
+                    </td>
+                  )}
                   <td className="px-5 py-2.5 text-right">
                     {conversionPct === 0 ? (
                       <span className="text-xs text-slate-300 tabular-nums">—</span>
@@ -112,7 +150,7 @@ export default function RepPerformanceTable({
 
                 {expanded === rep.repId && (
                   <tr key={`${rep.repId}-expanded`}>
-                    <td colSpan={7} className="bg-white/20 border-b border-white/30 px-5 py-4">
+                    <td colSpan={colSpan} className="bg-white/20 border-b border-white/30 px-5 py-4">
                       {rep.clientList.length === 0 ? (
                         <div className="flex items-center justify-center gap-2 py-6 text-slate-300">
                           <Users className="w-4 h-4" />
@@ -181,7 +219,7 @@ export default function RepPerformanceTable({
 
           {repStats.length === 0 && (
             <tr>
-              <td colSpan={7} className="px-5 py-10 text-center text-slate-300 text-sm font-medium">
+              <td colSpan={colSpan} className="px-5 py-10 text-center text-slate-300 text-sm font-medium">
                 No reps yet
               </td>
             </tr>

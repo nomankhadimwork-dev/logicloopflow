@@ -10,8 +10,9 @@ export default async function NewClientPage() {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) redirect('/login')
 
-  const { data: profile } = await supabase.from('profiles').select('role').eq('id', user.id).single()
+  const { data: profile } = await supabase.from('profiles').select('role, full_name').eq('id', user.id).single()
   const userRole = (profile?.role ?? 'frontseller') as UserRole
+  const authorName = profile?.full_name || user.email?.split('@')[0] || 'Unknown'
 
   if (userRole === 'upseller') redirect('/upsell')
 
@@ -26,7 +27,7 @@ export default async function NewClientPage() {
       </div>
 
       <div className="glass rounded-xl p-6">
-        <ClientForm repId={user.id} userRole={userRole} mode="create" />
+        <ClientForm repId={user.id} authorName={authorName} userRole={userRole} mode="create" />
       </div>
     </div>
   )

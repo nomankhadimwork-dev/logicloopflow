@@ -2,9 +2,10 @@
 
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
+import { useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import type { Profile } from '@/lib/types'
-import { Users, LayoutDashboard, LogOut, TrendingUp, ArrowUpCircle, UserCog, LayoutList, Home, Workflow } from 'lucide-react'
+import { Users, LayoutDashboard, LogOut, TrendingUp, ArrowUpCircle, UserCog, LayoutList, Home, Workflow, Menu, X } from 'lucide-react'
 
 interface SidebarProps {
   profile: Profile
@@ -38,6 +39,7 @@ export default function Sidebar({ profile }: SidebarProps) {
   const pathname = usePathname()
   const router = useRouter()
   const links = navLinks(profile.role)
+  const [mobileOpen, setMobileOpen] = useState(false)
 
   async function handleSignOut() {
     const supabase = createClient()
@@ -46,14 +48,23 @@ export default function Sidebar({ profile }: SidebarProps) {
     router.refresh()
   }
 
-  return (
-    <aside className="w-56 shrink-0 glass-dark flex flex-col h-full">
+  const sidebarContent = (
+    <>
       {/* Logo */}
-      <div className="flex items-center gap-2.5 px-5 py-5 border-b border-white/[0.07]">
-        <div className="w-8 h-8 rounded-lg bg-white/10 flex items-center justify-center">
-          <Workflow className="w-4 h-4 text-white" />
+      <div className="flex items-center justify-between gap-2.5 px-5 py-5 border-b border-white/[0.07]">
+        <div className="flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-lg bg-white/10 flex items-center justify-center">
+            <Workflow className="w-4 h-4 text-white" />
+          </div>
+          <span className="font-bold text-white tracking-wide">LogicLoop Flow</span>
         </div>
-        <span className="font-bold text-white tracking-wide">LogicLoop Flow</span>
+        {/* Mobile close button */}
+        <button
+          onClick={() => setMobileOpen(false)}
+          className="lg:hidden p-1.5 rounded-lg text-white/40 hover:text-white/80 hover:bg-white/8 transition-colors"
+        >
+          <X className="w-4 h-4" />
+        </button>
       </div>
 
       {/* Role badge */}
@@ -73,6 +84,7 @@ export default function Sidebar({ profile }: SidebarProps) {
             <Link
               key={href}
               href={href}
+              onClick={() => setMobileOpen(false)}
               className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium transition-all ${
                 active
                   ? 'bg-white/15 text-white shadow-sm'
@@ -100,6 +112,41 @@ export default function Sidebar({ profile }: SidebarProps) {
           Sign out
         </button>
       </div>
-    </aside>
+    </>
+  )
+
+  return (
+    <>
+      {/* Mobile hamburger — floating button when sidebar is closed */}
+      <button
+        onClick={() => setMobileOpen(true)}
+        className={`fixed top-4 left-4 z-30 lg:hidden p-2.5 rounded-xl glass-dark shadow-lg shadow-black/20 transition-all duration-300 ${
+          mobileOpen ? 'opacity-0 pointer-events-none' : 'opacity-100'
+        }`}
+        aria-label="Open menu"
+      >
+        <Menu className="w-5 h-5 text-white" />
+      </button>
+
+      {/* Mobile overlay */}
+      {mobileOpen && (
+        <div
+          className="fixed inset-0 bg-black/60 z-40 lg:hidden backdrop-blur-sm"
+          onClick={() => setMobileOpen(false)}
+        />
+      )}
+
+      {/* Sidebar — fixed on mobile, static on desktop */}
+      <aside
+        className={`
+          fixed lg:static inset-y-0 left-0 z-50
+          w-56 shrink-0 glass-dark flex flex-col h-full
+          transform transition-transform duration-300 ease-in-out
+          ${mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}
+        `}
+      >
+        {sidebarContent}
+      </aside>
+    </>
   )
 }
