@@ -2,7 +2,7 @@
 
 import { useState, useTransition, useEffect } from 'react'
 import { createClient } from '@/lib/supabase/client'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
 import { Workflow, AlertCircle, CheckCircle, X } from 'lucide-react'
 
@@ -36,6 +36,8 @@ function LoginToast({ name, onDismiss }: { name: string; onDismiss: () => void }
 
 export default function LoginPage() {
   const router = useRouter()
+  const searchParams = useSearchParams()
+  const next = searchParams.get('next') || '/clients'
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
@@ -61,7 +63,7 @@ export default function LoginPage() {
         const name = data.user?.email?.split('@')[0] ?? 'you'
         setSuccessName(name)
         setTimeout(() => {
-          router.push('/dashboard')
+          router.push(next)
           router.refresh()
         }, 1500)
       }
